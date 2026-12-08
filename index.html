@@ -118,6 +118,22 @@
       </div>
     </section>
 
+    <!-- Banner Status Sesi Berjalan (Muncul otomatis jika ada progres tersisa) -->
+    <div id="home-session-banner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2.5 text-amber-900">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+        <span id="home-session-text">Terdapat sesi pengujian yang sedang berjalan.</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" onclick="gantiTampilanUtama('workspace')" class="px-3 py-1.5 bg-white border border-amber-300 text-amber-900 font-semibold rounded-lg hover:bg-amber-100 transition">
+          Lanjutkan Sesi
+        </button>
+        <button type="button" onclick="resetDariHome()" class="px-3 py-1.5 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-700 transition">
+          Reset Sesi Baru
+        </button>
+      </div>
+    </div>
+
     <!-- Grid Akses Cepat Modul Satuan -->
     <section class="space-y-4">
       <div class="flex items-center justify-between">
@@ -616,6 +632,10 @@
             <h2 class="text-lg font-bold text-slate-900">7. Inspeksi Fisik, Engsel, & Port Konektivitas</h2>
             <p class="text-xs text-slate-500 mt-1">Periksa komponen perangkat keras yang tidak dapat dideteksi otomatis oleh peramban.</p>
           </div>
+          <div class="flex items-center justify-between bg-slate-100 px-3 py-2 rounded-lg text-xs">
+            <span class="text-slate-700 font-medium">Status awal seluruh item diset <strong>Belum Diperiksa</strong> demi akurasi audit.</span>
+            <button type="button" onclick="tandaiSemuaFisikNormal()" class="text-blue-700 font-bold hover:underline shrink-0 ml-2">Tandai Semua Normal</button>
+          </div>
           <div id="physical-checklist-items" class="space-y-2.5 text-xs"></div>
           <div class="flex gap-2 pt-2">
             <input type="text" id="input-physical-custom" placeholder="Tambah poin pemeriksaan lain (misal: Slot SD Card, Lampu Backlight)..." 
@@ -705,7 +725,7 @@
         <h1 class="text-xl font-bold text-slate-900">Riwayat Audit Perangkat</h1>
         <p class="text-xs text-slate-500 mt-0.5">Arsip hasil pemeriksaan perangkat keras. Klik "Buka Detail" untuk melihat rincian lengkap atau mencetak ulang.</p>
       </div>
-      <button onclick="gantiTampilanUtama('home')" class="self-start px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition">
+      <button onclick="mulaiSesiBaruDariRiwayat()" class="self-start px-4 py-2 bg-slate-900 text-white text-xs font-semibold rounded-lg hover:bg-slate-800 transition">
         + Audit Perangkat Baru
       </button>
     </div>

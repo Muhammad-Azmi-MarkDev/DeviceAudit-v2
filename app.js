@@ -8,6 +8,7 @@ const STORAGE_HISTORY_KEY = 'da_audit_history_v2';
 let auditState = {
   activeModule: 'display',
   isViewingArchive: false,
+  hasViewedReport: false,
   activeReportSnapshot: null, // Menyimpan data laporan yg sedang ditampilkan (aktif atau arsip)
   results: {
     display: { status: 'untested', note: '' },
@@ -65,16 +66,56 @@ function setLabelCepat(teks) {
   document.getElementById('home-audit-label').value = teks;
 }
 
+function renderHomeSessionBanner() {
+  const banner = document.getElementById('home-session-banner');
+  const teks = document.getElementById('home-session-text');
+  if (!banner || !teks) return;
+
+  const selesai = MODUL_KEYS.filter(k => auditState.results[k].status !== 'untested').length;
+  if (selesai > 0) {
+    const dev = document.getElementById('input-device-name')?.value.trim() || 'Perangkat Tanpa Nama';
+    teks.innerHTML = selesai === MODUL_KEYS.length
+      ? `Sesi audit untuk <strong>${dev}</strong> sudah selesai (${selesai}/${MODUL_KEYS.length} modul). Memilih modul di bawah akan memulai sesi baru.`
+      : `Sesi audit untuk <strong>${dev}</strong> masih berjalan (${selesai}/${MODUL_KEYS.length} modul diuji).`;
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+function resetDariHome() {
+  resetWorkspaceState();
+  renderHomeSessionBanner();
+}
+
 function mulaiAuditDariHome(targetModul) {
-  // Sinkronkan input dari Menu Utama ke Workspace
   const devName = document.getElementById('home-device-name').value.trim();
   const devLabel = document.getElementById('home-audit-label').value.trim();
+  const currentDev = document.getElementById('input-device-name').value.trim();
+  const selesai = MODUL_KEYS.filter(k => auditState.results[k].status !== 'untested').length;
+
+  // Antisipasi jika user kembali ke Menu Utama tanpa menekan "+ Audit Perangkat Baru"
+  if (selesai === MODUL_KEYS.length) {
+    // Jika audit sebelumnya sudah lengkap (7/7), otomatis mulai sesi bersih
+    resetWorkspaceState();
+  } else if (selesai > 0 && (auditState.hasViewedReport || (devName && devName !== currentDev))) {
+    // Jika masih setengah jalan tapi sudah sempat buka laporan atau ganti nama perangkat
+    if (confirm(`Masih ada progres uji sebelumnya (${selesai}/7 modul). Bersihkan dan mulai audit baru?`)) {
+      resetWorkspaceState();
+    }
+  }
+
   if (devName) document.getElementById('input-device-name').value = devName;
   if (devLabel) document.getElementById('input-audit-label').value = devLabel;
 
   auditState.isViewingArchive = false;
+  auditState.activeModule = targetModul || 'display';
   gantiTampilanUtama('workspace');
-  bukaModul(targetModul || 'display');
+}
+
+function mulaiSesiBaruDariRiwayat() {
+  resetWorkspaceState();
+  gantiTampilanUtama('home');
 }
 
 function gantiTampilanUtama(view) {
@@ -94,22 +135,65 @@ function gantiTampilanUtama(view) {
   btnHs.className = idleCls;
 
   if (view === 'home') {
+    renderHomeSessionBanner();
     document.getElementById('view-home').classList.remove('hidden');
     btnHome.className = activeCls;
   } else if (view === 'workspace') {
-    // Kembalikan sidebar & topbar workspace jika sebelumnya dari mode Arsip
+    // Pastikan mode arsip benar-benar dimatikan & UI workspace dipulihkan utuh
+    auditState.isViewingArchive = false;
+    document.getElementById('rep-archive-banner')?.classList.add('hidden');
     document.getElementById('workspace-top-bar').classList.remove('hidden');
     document.getElementById('workspace-sidebar').classList.remove('hidden');
-    auditState.isViewingArchive = false;
     document.getElementById('view-workspace').classList.remove('hidden');
     btnWs.className = activeCls;
-    if (!auditState.activeModule) bukaModul('display');
+
+    // Paksa render modul aktif agar panel laporan arsip tidak nyangkut
+    bukaModul(auditState.activeModule || 'display');
   } else if (view === 'history') {
     document.getElementById('view-history').classList.remove('hidden');
     btnHs.className = activeCls;
     renderRiwayatAudit();
   }
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetWorkspaceState() {
+  stopActiveHardwareStreams();
+
+  MODUL_KEYS.forEach(k => {
+    auditState.results[k] = { status: 'untested', note: '' };
+    const noteEl = document.getElementById(`note-${k}`);
+    if (noteEl) noteEl.value = '';
+  });
+
+  auditState.physicalItems = [
+    { id: 'phy-1', label: 'Engsel Layar (Kokoh / Tidak Goyang)', status: 'untested' },
+    { id: 'phy-2', label: 'Casing & Kelengkapan Baut Bawah', status: 'untested' },
+    { id: 'phy-3', label: 'Port USB, HDMI, & Audio Jack', status: 'untested' },
+    { id: 'phy-4', label: 'Touchpad Fisik & Klik Kiri/Kanan', status: 'untested' },
+    { id: 'phy-5', label: 'Port Charging & Kondisi Adaptor', status: 'untested' }
+  ];
+
+  const idsToClear = [
+    'input-device-name', 'input-audit-label',
+    'home-device-name', 'home-audit-label',
+    'input-cpu-manual', 'input-physical-custom'
+  ];
+  idsToClear.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
+  auditState.activeModule = 'display';
+  auditState.activeReportSnapshot = null;
+  auditState.isViewingArchive = false;
+  auditState.hasViewedReport = false;
+
+  renderPhysicalChecklist();
+  resetKeyboardTest();
+  resetPointerTest();
+  updateProgressUI();
+  renderHomeSessionBanner();
 }
 
 // ==========================================
@@ -136,6 +220,11 @@ function bukaModul(modul) {
   if (modul === 'pointer') resizePointerCanvas();
   if (modul === 'system') muatDataSistem();
   if (modul === 'report') renderLaporanAktif();
+
+  if (modul === 'report') {
+  auditState.hasViewedReport = true;
+  renderLaporanAktif();
+}
 }
 
 function tetapkanStatus(modul, status, nextModul) {
@@ -857,7 +946,9 @@ function simpanKeRiwayat() {
     window.location.href = 'login.html';
     return;
   }
-  const snap = auditState.activeReportSnapshot;
+
+  // Simpan salinan data sebelum workspace di-reset
+  const snap = JSON.parse(JSON.stringify(auditState.activeReportSnapshot));
   snap.id = 'AUD-' + Math.floor(1000 + Math.random() * 9000);
   snap.userId = user.id;
 
@@ -865,7 +956,11 @@ function simpanKeRiwayat() {
   history.unshift(snap);
   localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(history));
   updateHistoryBadge();
-  alert('Laporan audit lengkap berhasil disimpan ke Riwayat Akun!');
+
+  // Otomatis bersihkan sesi kerja setelah tersimpan ke riwayat
+  resetWorkspaceState();
+
+  alert('Laporan audit berhasil disimpan ke Riwayat Akun! Ruang uji telah disiapkan ulang untuk audit berikutnya.');
   gantiTampilanUtama('history');
 }
 
@@ -952,27 +1047,7 @@ function hapusRiwayat(id) {
 
 function resetSemuaAudit() {
   if (!confirm('Atur ulang seluruh hasil pengujian dan data perangkat saat ini?')) return;
-  MODUL_KEYS.forEach(k => {
-    auditState.results[k] = { status: 'untested', note: '' };
-    const noteEl = document.getElementById(`note-${k}`);
-    if (noteEl) noteEl.value = '';
-  });
-  auditState.physicalItems = [
-    { id: 'phy-1', label: 'Engsel Layar (Kokoh / Tidak Goyang)', status: 'untested' },
-    { id: 'phy-2', label: 'Casing & Kelengkapan Baut Bawah', status: 'untested' },
-    { id: 'phy-3', label: 'Port USB, HDMI, & Audio Jack', status: 'untested' },
-    { id: 'phy-4', label: 'Touchpad Fisik & Klik Kiri/Kanan', status: 'untested' },
-    { id: 'phy-5', label: 'Port Charging & Kondisi Adaptor', status: 'untested' }
-  ];
-  document.getElementById('input-device-name').value = '';
-  document.getElementById('input-audit-label').value = '';
-  const cpuManual = document.getElementById('input-cpu-manual');
-  if (cpuManual) cpuManual.value = '';
-
-  renderPhysicalChecklist();
-  resetKeyboardTest();
-  resetPointerTest();
-  updateProgressUI();
+  resetWorkspaceState();
   bukaModul('display');
   alert('Seluruh hasil pengujian berhasil direset ke kondisi awal.');
 }
